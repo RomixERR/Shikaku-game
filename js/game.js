@@ -44,6 +44,14 @@
     this.save();
   };
 
+  Store.prototype.resetProgress = function () {
+    this.progress = {};
+    try {
+      if (global.localStorage) global.localStorage.removeItem(STORE_KEY);
+    } catch (e) { /* ignore privacy / quota errors */ }
+    this.save();
+  };
+
   function Game() {
     this.generator = new SK.Generator();
     this.store = new Store();
@@ -111,6 +119,12 @@
 
   Game.prototype.getSettings = function () {
     return this.store.settings;
+  };
+
+  Game.prototype.resetProgress = function () {
+    this.store.resetProgress();
+    this.startCurrentLevel();
+    this.emit('progress:reset', { size: this.size });
   };
 
   Game.prototype.previewRect = function (a, b) {

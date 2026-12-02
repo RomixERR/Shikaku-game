@@ -28,6 +28,7 @@
         '<div class="levels" id="levels"></div>' +
         '<div class="side-actions">' +
           '<label class="switch"><input type="checkbox" id="allowRemove"><span>Разрешить снятие фигур</span></label>' +
+          '<button id="resetProgressBtn" class="btn danger">Сбросить прохождение</button>' +
         '</div>' +
         '<p class="hint">Зажмите клетку и тяните к другой — получится прямоугольник. Тап по фигуре снимает её.</p>' +
       '</aside>' +
@@ -57,10 +58,12 @@
     this.el.nextBtn = document.getElementById('nextBtn');
     this.el.restartBtn = document.getElementById('restartBtn');
     this.el.allowRemove = document.getElementById('allowRemove');
+    this.el.resetProgressBtn = document.getElementById('resetProgressBtn');
 
     this.el.nextBtn.addEventListener('click', this.onWinNext.bind(this));
     this.el.restartBtn.addEventListener('click', this.onRestart.bind(this));
     this.el.allowRemove.addEventListener('change', this.onToggleRemove.bind(this));
+    this.el.resetProgressBtn.addEventListener('click', this.onResetProgress.bind(this));
 
     this.bindPointer();
     this.wireEvents();
@@ -241,6 +244,12 @@
 
   UI.prototype.onToggleRemove = function () {
     this.game.toggleAllowRemove();
+  };
+
+  UI.prototype.onResetProgress = function () {
+    var message = 'Сбросить весь прогресс для всех полей? Это действие необратимо.';
+    if (global.confirm && !global.confirm(message)) return;
+    this.game.resetProgress();
   };
 
   SK.UI = UI;

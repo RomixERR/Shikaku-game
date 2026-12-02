@@ -53,7 +53,7 @@ html, body {
 }
 .level-row .lc { font-size: 13px; opacity: .8; }
 
-.side-actions { margin-top: 4px; }
+.side-actions { margin-top: 4px; display: flex; flex-direction: column; gap: 10px; }
 .switch { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
 .switch input { width: 18px; height: 18px; }
 
@@ -88,6 +88,8 @@ html, body {
 .btn:hover { background: #34465c; }
 .btn.primary { background: #3f7d4f; border-color: #5aa66c; }
 .btn.primary:hover { background: #489058; }
+.btn.danger { background: #4a2b2b; border-color: #7a4040; color: #f2c4c0; font-size: 14px; }
+.btn.danger:hover { background: #5d3434; }
 
 .board-area { display: flex; justify-content: center; width: 100%; }
 

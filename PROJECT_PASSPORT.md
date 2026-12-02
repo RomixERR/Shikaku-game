@@ -167,6 +167,7 @@
 - completed: число завершённых уровней для размера.
 - currentLevel: текущий уровень для размера.
 - completeLevel: увеличить прогресс и сохранить.
+- resetProgress: обнулить весь прогресс, удалить ключ из localStorage и сохранить пустой прогресс.
 
 Поля Game:
 
@@ -195,6 +196,7 @@
 - placeFromCells: разместить фигуру из двух клеток.
 - removeAtCell: снять фигуру по клетке, если разрешено.
 - nextLevel: начать следующий уровень текущего размера.
+- resetProgress: сбросить весь прогресс, перезапустить текущий размер с первого уровня и разослать событие.
 
 Игровые события:
 
@@ -204,6 +206,7 @@
 - move:rejected: ход отклонён.
 - level:won: уровень пройден.
 - settings:changed: настройки изменены.
+- progress:reset: прогресс сброшен, текущий размер перезапущен.
 
 Логика победы: если после размещения фигурами покрыты все клетки, Game устанавливает won, увеличивает completed для текущего размера и сохраняет localStorage.
 
@@ -216,7 +219,7 @@
 - SK.UI: класс интерфейса.
 - PALETTE: набор цветов для размещённых фигур.
 - Поля UI: game, dragging, start, flashTimer, el.
-- Методы: build, wireEvents, updateLabel, syncSettings, renderLevels, renderDigits, figureStyle, renderFigures, cellFromEvent, bindPointer, showPreview, clearPreviewSoon, flashInvalid, shake, showWin, hideWin, onWinNext, onRestart, onToggleRemove.
+- Методы: build, wireEvents, updateLabel, syncSettings, renderLevels, renderDigits, figureStyle, renderFigures, cellFromEvent, bindPointer, showPreview, clearPreviewSoon, flashInvalid, shake, showWin, hideWin, onWinNext, onRestart, onToggleRemove, onResetProgress.
 
 Внутренние DOM-элементы UI:
 
@@ -230,6 +233,7 @@
 - nextBtn: кнопка следующего уровня.
 - restartBtn: кнопка заново.
 - allowRemove: переключатель разрешения снимать фигуры.
+- resetProgressBtn: кнопка сброса всего прогресса с диалогом подтверждения через confirm.
 
 Взаимодействие с полем:
 
