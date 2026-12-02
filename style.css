@@ -1,0 +1,181 @@
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  background: #20232b;
+  color: #e8eaf0;
+  overscroll-behavior: none;
+}
+
+#app {
+  display: flex;
+  gap: 20px;
+  min-height: 100vh;
+  padding: 16px;
+}
+
+.title {
+  font-size: 26px;
+  margin: 0 0 12px;
+  letter-spacing: 1px;
+}
+
+.sidebar {
+  width: 230px;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.levels { display: flex; flex-direction: column; gap: 6px; }
+
+.level-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #333a48;
+  background: #2a2f3a;
+  color: #dfe3ec;
+  font-size: 15px;
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.level-row:hover { background: #323845; }
+.level-row.active {
+  background: #3a5070;
+  border-color: #5b87c0;
+  color: #fff;
+}
+.level-row .lc { font-size: 13px; opacity: .8; }
+
+.side-actions { margin-top: 4px; }
+.switch { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.switch input { width: 18px; height: 18px; }
+
+.hint { font-size: 12.5px; color: #9aa3b4; line-height: 1.4; }
+
+.stage {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.topbar {
+  width: 100%;
+  max-width: 640px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.lvl { font-size: 17px; font-weight: 600; }
+
+.btn {
+  padding: 9px 16px;
+  border-radius: 10px;
+  border: 1px solid #44546b;
+  background: #2c3a4d;
+  color: #eaf0f7;
+  font-size: 15px;
+  cursor: pointer;
+}
+.btn:hover { background: #34465c; }
+.btn.primary { background: #3f7d4f; border-color: #5aa66c; }
+.btn.primary:hover { background: #489058; }
+
+.board-area { display: flex; justify-content: center; width: 100%; }
+
+.board {
+  position: relative;
+  width: min(92vw, 68vh, 640px);
+  aspect-ratio: 1 / 1;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background: #171a20;
+  border-radius: 6px;
+  box-shadow: 0 4px 22px rgba(0,0,0,.45);
+}
+
+.grid {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--n), 1fr);
+  grid-template-rows: repeat(var(--n), 1fr);
+}
+.cell {
+  border: 1px solid #3a4150;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.d {
+  font-weight: 700;
+  font-size: clamp(12px, calc(min(92vw, 68vh, 640px) / var(--n) * 0.45), 40px);
+  color: #fff;
+  pointer-events: none;
+}
+
+.figures { position: absolute; inset: 0; pointer-events: none; }
+.fig {
+  position: absolute;
+  border: 2px solid;
+  box-sizing: border-box;
+}
+
+.preview {
+  position: absolute;
+  border: 2px dashed transparent;
+  box-sizing: border-box;
+  pointer-events: none;
+  opacity: 0;
+}
+.preview.ok { opacity: .9; border-color: #35c05a; background: rgba(53,192,90,.28); }
+.preview.bad { opacity: .9; border-color: #e0483d; background: rgba(224,72,61,.28); }
+.preview.flash { animation: flashfade .22s ease-out; }
+@keyframes flashfade { 0% { opacity: .95; } 100% { opacity: 0; } }
+
+.board.shake { animation: shake .18s ease-in-out; }
+@keyframes shake {
+  0% { transform: translateX(0); } 25% { transform: translateX(-4px); }
+  50% { transform: translateX(4px); } 75% { transform: translateX(-3px); } 100% { transform: translateX(0); }
+}
+
+.win-overlay {
+  position: fixed; inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10,12,16,.72);
+  z-index: 50;
+}
+.win-overlay.show { display: flex; }
+.win-card {
+  background: #262c38;
+  border: 1px solid #435068;
+  padding: 26px 32px;
+  border-radius: 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  box-shadow: 0 10px 40px rgba(0,0,0,.5);
+}
+.win-title { font-size: 34px; font-weight: 800; color: #6fd089; }
+
+@media (max-width: 720px) {
+  #app { flex-direction: column; padding: 10px; gap: 10px; }
+  .sidebar { width: 100%; }
+  .title { margin: 0; font-size: 22px; }
+  .levels { flex-direction: row; flex-wrap: wrap; }
+  .level-row { padding: 7px 10px; font-size: 14px; }
+  .hint { display: none; }
+  .board { width: min(96vw, 62vh); }
+}
