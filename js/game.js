@@ -5,9 +5,27 @@
   var STORE_KEY = 'shikaku.v1';
   var SIZES = [5, 6, 7, 8, 9, 10, 11];
 
+  // The totem picked once at the very start fixes the seed of every level. Only
+  // its id goes to localStorage, so the seeds themselves cannot be tampered with.
+  var TOTEMS = [
+    { id: 'angel', emoji: '😇', seed: 777 },
+    { id: 'demon', emoji: '😈', seed: 666 },
+    { id: 'dice', emoji: '🎲', seed: 42 },
+    { id: 'cat', emoji: '🐈', seed: 13 },
+    { id: 'moon', emoji: '🌙', seed: 5 }
+  ];
+
+  function totemById(id) {
+    for (var i = 0; i < TOTEMS.length; i++) {
+      if (TOTEMS[i].id === id) return TOTEMS[i];
+    }
+    return null;
+  }
+
   function Store() {
     this.progress = {};
     this.settings = { allowRemove: true };
+    this.totem = null;
     this.load();
   }
 
@@ -18,6 +36,7 @@
         var data = JSON.parse(raw);
         if (data && data.progress) this.progress = data.progress;
         if (data && data.settings) this.settings = data.settings;
+        if (data && typeof data.totem === 'string' && totemById(data.totem)) this.totem = data.totem;
       }
     } catch (e) { /* ignore corrupt storage */ }
     if (typeof this.settings.allowRemove !== 'boolean') this.settings.allowRemove = true;
@@ -26,7 +45,11 @@
   Store.prototype.save = function () {
     try {
       if (global.localStorage) {
-        global.localStorage.setItem(STORE_KEY, JSON.stringify({ progress: this.progress, settings: this.settings }));
+        global.localStorage.setItem(STORE_KEY, JSON.stringify({
+          progress: this.progress,
+          settings: this.settings,
+          totem: this.totem
+        }));
       }
     } catch (e) { /* ignore quota / privacy errors */ }
   };
@@ -44,8 +67,28 @@
     this.save();
   };
 
+  Store.prototype.totemData = function () {
+    return this.totem ? totemById(this.totem) : null;
+  };
+
+  Store.prototype.seedValue = function () {
+    var totem = this.totemData();
+    return totem ? totem.seed : null;
+  };
+
+  Store.prototype.setTotem = function (id) {
+    var totem = totemById(id);
+    if (!totem) return null;
+    this.totem = totem.id;
+    this.save();
+    return totem;
+  };
+
+  // A reset clears progress and the totem alike, so the next boot asks for a new
+  // totem and therefore a new seed.
   Store.prototype.resetProgress = function () {
     this.progress = {};
+    this.totem = null;
     try {
       if (global.localStorage) global.localStorage.removeItem(STORE_KEY);
     } catch (e) { /* ignore privacy / quota errors */ }
@@ -82,8 +125,25 @@
     return this.store.completed(size);
   };
 
+  Game.prototype.needsTotem = function () {
+    return this.store.totem === null;
+  };
+
+  Game.prototype.getTotem = function () {
+    return this.store.totemData();
+  };
+
+  Game.prototype.totems = TOTEMS;
+
+  Game.prototype.setTotem = function (id) {
+    var totem = this.store.setTotem(id);
+    if (!totem) return null;
+    this.emit('totem:chosen', totem);
+    return totem;
+  };
+
   Game.prototype.loadPuzzle = function (size, level) {
-    this.puzzle = this.generator.generate(size, level);
+    this.puzzle = this.generator.generate(size, level, this.store.seedValue());
     this.board = new SK.Board(size, this.puzzle.digits);
     this.size = size;
     this.won = false;
@@ -91,6 +151,7 @@
   };
 
   Game.prototype.startCurrentLevel = function () {
+    if (this.needsTotem()) return null;
     this.loadPuzzle(this.size, this.currentLevel());
     this.emit('level:start', { puzzle: this.puzzle, size: this.size, level: this.currentLevel() });
     this.emit('board:changed', this.board);
@@ -121,9 +182,10 @@
     return this.store.settings;
   };
 
+  // No level is generated here: the totem (and with it the seed) is gone, so the
+  // UI asks for a new one and the first level starts after that choice.
   Game.prototype.resetProgress = function () {
     this.store.resetProgress();
-    this.startCurrentLevel();
     this.emit('progress:reset', { size: this.size });
   };
 
@@ -171,4 +233,6 @@
   SK.Game = Game;
   SK.GameStore = Store;
   SK.SIZES = SIZES;
+  SK.TOTEMS = TOTEMS;
+  SK.totemById = totemById;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

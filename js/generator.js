@@ -281,11 +281,15 @@
     this.cache = new Map();
   }
 
-  Generator.prototype.generate = function (size, level) {
-    var key = size + ':' + level;
+  // An optional seed (the player's totem) is woven into the seed string, so the
+  // same totem always replays the same levels and another totem does not.
+  // Without a seed the string is exactly the pre-totem one.
+  Generator.prototype.generate = function (size, level, seed) {
+    var tag = (seed === null || seed === undefined ? 'shikaku::' : 'shikaku::' + seed + '::') + size + '::' + level;
+    var key = tag;
     if (this.cache.has(key)) return this.cache.get(key);
 
-    var base = new SK.Rng('shikaku::' + size + '::' + level);
+    var base = new SK.Rng(tag);
     var roll = base.child('ext');
     var extended = roll.float() < RARE_12_CHANCE;
     var maxAttempts = 80;
@@ -302,12 +306,12 @@
 
       if (verifyConstructedSolution(size, tiling, digits)) {
         var solution = tiling.map(function (r) { return { x: r.x, y: r.y, w: r.w, h: r.h }; });
-        var puzzle = { size: size, level: level, seed: 'shikaku::' + size + '::' + level + '::a' + attempt, digits: digits, solution: solution };
+        var puzzle = { size: size, level: level, seed: tag + '::a' + attempt, digits: digits, solution: solution };
         this.cache.set(key, puzzle);
         return puzzle;
       }
     }
-    throw new Error('Generation failed for size ' + size + ' level ' + level);
+    throw new Error('Generation failed for ' + tag);
   };
 
   SK.Generator = Generator;

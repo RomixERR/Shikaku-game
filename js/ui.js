@@ -24,7 +24,7 @@
   UI.prototype.build = function (root) {
     root.innerHTML =
       '<aside class="sidebar">' +
-        '<h1 class="title">Шикату</h1>' +
+        '<h1 class="title">Шикату <span class="totem-badge" id="totemBadge"></span></h1>' +
         '<div class="levels" id="levels"></div>' +
         '<div class="side-actions">' +
           '<label class="switch"><input type="checkbox" id="allowRemove"><span>Разрешить снятие фигур</span></label>' +
@@ -46,7 +46,12 @@
         '</div>' +
       '</main>' +
       '<div class="win-overlay" id="winOverlay"><div class="win-card"><div class="win-title">Победа!</div>' +
-        '<button class="btn primary" id="nextBtn">Следующий уровень</button></div></div>';
+        '<button class="btn primary" id="nextBtn">Следующий уровень</button></div></div>' +
+      '<div class="totem-overlay" id="totemOverlay"><div class="totem-card">' +
+        '<div class="totem-title">Выбери свой тотем:</div>' +
+        '<div class="totem-row" id="totemRow"></div>' +
+        '<p class="totem-hint">Тотем задаёт сид игры и закрепляется до сброса прохождения.</p>' +
+      '</div></div>';
 
     this.el.board = document.getElementById('board');
     this.el.grid = document.getElementById('grid');
@@ -59,12 +64,16 @@
     this.el.restartBtn = document.getElementById('restartBtn');
     this.el.allowRemove = document.getElementById('allowRemove');
     this.el.resetProgressBtn = document.getElementById('resetProgressBtn');
+    this.el.totemOverlay = document.getElementById('totemOverlay');
+    this.el.totemRow = document.getElementById('totemRow');
+    this.el.totemBadge = document.getElementById('totemBadge');
 
     this.el.nextBtn.addEventListener('click', this.onWinNext.bind(this));
     this.el.restartBtn.addEventListener('click', this.onRestart.bind(this));
     this.el.allowRemove.addEventListener('change', this.onToggleRemove.bind(this));
     this.el.resetProgressBtn.addEventListener('click', this.onResetProgress.bind(this));
 
+    this.renderTotems();
     this.bindPointer();
     this.wireEvents();
   };
@@ -76,6 +85,8 @@
     this.game.on('level:won', function () { self.renderLevels(); self.showWin(); });
     this.game.on('move:rejected', function () { self.shake(); });
     this.game.on('settings:changed', function () { self.syncSettings(); });
+    this.game.on('totem:chosen', function () { self.syncTotem(); self.hideTotemPicker(); });
+    this.game.on('progress:reset', function () { self.syncTotem(); self.renderLevels(); self.showTotemPicker(); });
     global.addEventListener('resize', function () { self.renderFigures(); });
   };
 
@@ -85,6 +96,40 @@
 
   UI.prototype.syncSettings = function () {
     this.el.allowRemove.checked = this.game.getSettings().allowRemove;
+  };
+
+  UI.prototype.renderTotems = function () {
+    var self = this;
+    var list = this.game.totems || [];
+    var html = '';
+    for (var i = 0; i < list.length; i++) {
+      html += '<button class="totem-btn" data-id="' + list[i].id + '">' + list[i].emoji + '</button>';
+    }
+    this.el.totemRow.innerHTML = html;
+    var btns = this.el.totemRow.querySelectorAll('.totem-btn');
+    for (var b = 0; b < btns.length; b++) {
+      btns[b].addEventListener('click', function () {
+        self.onTotemChosen(this.getAttribute('data-id'));
+      });
+    }
+  };
+
+  UI.prototype.syncTotem = function () {
+    var totem = this.game.getTotem();
+    this.el.totemBadge.textContent = totem ? totem.emoji : '';
+  };
+
+  UI.prototype.showTotemPicker = function () {
+    this.el.totemOverlay.classList.add('show');
+  };
+
+  UI.prototype.hideTotemPicker = function () {
+    this.el.totemOverlay.classList.remove('show');
+  };
+
+  UI.prototype.onTotemChosen = function (id) {
+    if (!this.game.setTotem(id)) return;
+    this.game.setSize(this.game.size);
   };
 
   UI.prototype.renderLevels = function () {
@@ -247,7 +292,7 @@
   };
 
   UI.prototype.onResetProgress = function () {
-    var message = 'Сбросить весь прогресс для всех полей? Это действие необратимо.';
+    var message = 'Сбросить весь прогресс для всех полей? Тотем тоже сбрасывается, и его придётся выбрать заново. Это действие необратимо.';
     if (global.confirm && !global.confirm(message)) return;
     this.game.resetProgress();
   };

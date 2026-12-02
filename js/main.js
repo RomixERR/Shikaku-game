@@ -8,7 +8,15 @@
     var ui = new SK.UI(game);
     ui.build(root);
     ui.syncSettings();
-    game.setSize(game.sizes[0]);
+    ui.syncTotem();
+    ui.renderLevels();
+    // No totem in storage means no seed yet: the picker has to be answered first,
+    // and only then does the first level get generated.
+    if (game.needsTotem()) {
+      ui.showTotemPicker();
+    } else {
+      game.setSize(game.sizes[0]);
+    }
     SK.game = game;
     SK.ui = ui;
   }

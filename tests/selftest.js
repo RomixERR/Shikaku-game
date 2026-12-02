@@ -4,11 +4,13 @@ require('../js/prng.js');
 require('../js/board.js');
 require('../js/solver.js');
 require('../js/generator.js');
+require('../js/game.js');
 
 var SK = globalThis.SK;
 var SIZES = [5, 6, 7, 8, 9, 10, 11];
 var VALUE_POOL = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 var RARE_AREAS = [2, 10, 11, 12];
+var TOTEMS = SK.TOTEMS;
 
 var levelsPerSize = parseInt(process.env.LEVELS || '15', 10);
 var DEEP = process.env.DEEP === '1';
@@ -110,8 +112,9 @@ for (var si = 0; si < SIZES.length; si++) {
 
   for (var lvl = 1; lvl <= levelsPerSize; lvl++) {
     total++;
+    var totem = TOTEMS[(lvl - 1) % TOTEMS.length];
     var lt0 = Date.now();
-    var puzzle = gen.generate(size, lvl);
+    var puzzle = gen.generate(size, lvl, totem.seed);
     var gtime = Date.now() - lt0;
     var ok = true;
 
@@ -154,16 +157,119 @@ for (var si = 0; si < SIZES.length; si++) {
       }
     }
 
-    var again = gen2.generate(size, lvl);
+    var again = gen2.generate(size, lvl, totem.seed);
     if (JSON.stringify(again.digits) !== JSON.stringify(puzzle.digits)) {
       console.error('  FAIL non-deterministic size', size, 'lvl', lvl); fail++; ok = false;
     }
+    if (puzzle.seed.indexOf('shikaku::' + totem.seed + '::' + size + '::' + lvl + '::a') !== 0) {
+      console.error('  FAIL seed string', puzzle.seed, 'size', size, 'lvl', lvl); fail++; ok = false;
+    }
 
     var el = Date.now() - lt0;
-    console.log('  lvl ' + lvl + ': digits=' + puzzle.digits.length + (twos ? ' two=' + twos : '') +
-      ' gen=' + gtime + 'ms tot=' + el + 'ms' + (ok ? ' OK' : ' (errors above)'));
+    console.log('  lvl ' + lvl + ' ' + totem.emoji + ' seed=' + totem.seed + ': digits=' + puzzle.digits.length +
+      (twos ? ' two=' + twos : '') + ' gen=' + gtime + 'ms tot=' + el + 'ms' + (ok ? ' OK' : ' (errors above)'));
   }
 }
+
+console.log('\n== Totems and seeds ==');
+assert(TOTEMS.length === 5, 'expected 5 totems, got ' + TOTEMS.length);
+var seenIds = {}, seenSeeds = {};
+for (var ti = 0; ti < TOTEMS.length; ti++) {
+  var entry = TOTEMS[ti];
+  assert(!seenIds[entry.id], 'duplicate totem id ' + entry.id);
+  assert(!seenSeeds[entry.seed], 'duplicate totem seed ' + entry.seed);
+  seenIds[entry.id] = true; seenSeeds[entry.seed] = true;
+  assert(SK.totemById(entry.id) === entry, 'totemById cannot find ' + entry.id);
+}
+assert(SK.totemById('nope') === null, 'totemById accepted an unknown id');
+
+var seedSignatures = {};
+for (var si2 = 0; si2 < TOTEMS.length; si2++) {
+  var totemSeed = TOTEMS[si2].seed;
+  var tp = new SK.Generator().generate(7, 4, totemSeed);
+  var tpAgain = new SK.Generator().generate(7, 4, totemSeed);
+  if (JSON.stringify(tp.digits) !== JSON.stringify(tpAgain.digits)) {
+    console.error('  FAIL seed replay differs', totemSeed); fail++;
+  }
+  if (adjBad(tp.digits) || !distinctCells(tp.digits)) {
+    console.error('  FAIL seed level cells', totemSeed); fail++;
+  }
+  var seedCornerErr = cornerRuleError(tp.digits, tp.solution);
+  if (seedCornerErr) { console.error('  FAIL', seedCornerErr, 'seed', totemSeed); fail++; }
+  if (countValue(tp.digits, 2) > SK.MAX_DOMINOES) { console.error('  FAIL seed twos cap', totemSeed); fail++; }
+  if (!verifySolutionOnBoard(7, tp.digits, tp.solution).ok) {
+    console.error('  FAIL seed solution on board', totemSeed); fail++;
+  }
+  var sig = JSON.stringify(tp.digits);
+  seedSignatures[sig] = (seedSignatures[sig] || 0) + 1;
+  console.log('  ' + TOTEMS[si2].emoji + ' ' + TOTEMS[si2].id + ' seed=' + totemSeed +
+    ' digits=' + tp.digits.length + ' key=' + tp.seed);
+}
+var distinctSeeds = Object.keys(seedSignatures).length;
+assert(distinctSeeds >= 3, 'totem seeds give too few different levels: ' + distinctSeeds + '/' + TOTEMS.length);
+console.log('  distinct levels across totem seeds: ' + distinctSeeds + '/' + TOTEMS.length);
+
+var seedless = new SK.Generator().generate(7, 4);
+assert(seedless.seed.indexOf('shikaku::7::4::a') === 0,
+  'seedless generation lost its pre-totem seed string: ' + seedless.seed);
+
+// Storage rules for the totem, on a stand-in localStorage since Node has none.
+console.log('\n== Totem storage ==');
+var hadLocalStorage = 'localStorage' in globalThis;
+var fakeStorage = {};
+globalThis.localStorage = {
+  getItem: function (k) { return Object.prototype.hasOwnProperty.call(fakeStorage, k) ? fakeStorage[k] : null; },
+  setItem: function (k, v) { fakeStorage[k] = String(v); },
+  removeItem: function (k) { delete fakeStorage[k]; }
+};
+var STORE_KEY = 'shikaku.v1';
+
+var store = new SK.GameStore();
+assert(store.totem === null, 'a fresh store already has a totem');
+assert(store.seedValue() === null, 'a fresh store already has a seed');
+assert(store.setTotem('nope') === null, 'the store accepted an unknown totem id');
+assert(store.totem === null, 'an unknown totem id was stored anyway');
+var chosen = store.setTotem('angel');
+assert(chosen && chosen.seed === 777, 'setTotem did not return the angel totem');
+assert(store.seedValue() === 777, 'seedValue is not the angel seed');
+var saved = fakeStorage[STORE_KEY];
+assert(typeof saved === 'string' && saved.indexOf('angel') !== -1, 'the totem id never reached storage');
+assert(typeof saved === 'string' && saved.indexOf('777') === -1, 'the seed itself leaked into storage');
+
+var reloaded = new SK.GameStore();
+assert(reloaded.totem === 'angel', 'the totem did not survive a reload');
+assert(reloaded.seedValue() === 777, 'the seed did not survive a reload');
+
+fakeStorage[STORE_KEY] = JSON.stringify({ progress: { 7: 3 }, settings: { allowRemove: false }, totem: 'goblin' });
+var damaged = new SK.GameStore();
+assert(damaged.totem === null, 'an unknown stored totem was kept');
+assert(damaged.completed(7) === 3, 'progress next to a bad totem was lost');
+assert(damaged.settings.allowRemove === false, 'settings next to a bad totem were lost');
+
+fakeStorage[STORE_KEY] = JSON.stringify({ progress: { 7: 2 }, settings: { allowRemove: true } });
+var legacy = new SK.GameStore();
+assert(legacy.totem === null, 'a pre-totem save invented a totem');
+assert(legacy.completed(7) === 2, 'a pre-totem save lost its progress');
+
+var game = new SK.Game();
+assert(game.needsTotem(), 'a game without a stored totem does not ask for one');
+assert(game.startCurrentLevel() === null, 'a level was generated before any totem');
+assert(game.puzzle === null, 'a puzzle exists before any totem');
+var totemEvents = 0;
+game.on('totem:chosen', function () { totemEvents++; });
+assert(game.setTotem('dice') !== null, 'the game refused the dice totem');
+assert(totemEvents === 1, 'totem:chosen fired ' + totemEvents + ' times');
+assert(!game.needsTotem(), 'the game still asks for a totem after one was chosen');
+var picked = game.startCurrentLevel();
+assert(picked && picked.seed.indexOf('shikaku::42::' + game.size + '::') === 0,
+  'the chosen totem seed never reached the generator: ' + (picked && picked.seed));
+console.log('  ' + game.getTotem().emoji + ' seed=' + game.getTotem().seed + ' level key=' + picked.seed);
+game.resetProgress();
+assert(game.getTotem() === null, 'resetProgress kept the totem');
+assert(game.needsTotem(), 'resetProgress left the game without needing a totem');
+var afterReset = fakeStorage[STORE_KEY];
+assert(afterReset === undefined || afterReset.indexOf('dice') === -1, 'resetProgress left the totem in storage');
+if (!hadLocalStorage) delete globalThis.localStorage;
 
 var dt = Date.now() - t0;
 var histKeys = Object.keys(hist).map(Number).sort(function (a, b) { return a - b; });
