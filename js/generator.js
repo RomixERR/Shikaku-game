@@ -2,16 +2,23 @@
   'use strict';
   var SK = global.SK || (global.SK = {});
 
-  // Ordinary levels never use 2/10/11/12: they only appear on the rare
-  // extended roll (see Generator). 2 is only possible as a 1x2 or 2x1 domino,
+  // 2 sits in the base pool, but it is only possible as a 1x2 or 2x1 domino,
   // where the digit has to sit in a corner, so MAX_DOMINOES caps them.
-  var BASE_POOL = [3, 4, 5, 6, 7, 8, 9];
-  var RARE_POOL = [2, 10, 11, 12];
+  // 10/11/12 still only appear on the rare extended roll (see Generator).
+  var BASE_POOL = [2, 3, 4, 5, 6, 7, 8, 9];
+  var RARE_POOL = [10, 11, 12];
   // Master validity set used by callers and tests.
   var VALUE_POOL = BASE_POOL.concat(RARE_POOL);
   var MIN_AREA = 2;
   var DOMINO_AREA = 2;
-  var MAX_DOMINOES = 2;
+  var MAX_DOMINOES = 3;
+  var MAX_ATTEMPTS = 300;
+  // When one digit value makes up more than DOMINANCE_RATIO of all digits on
+  // the board, the level is regenerated with the same seed plus 1 per
+  // regeneration, up to MAX_REGENERATIONS times. If the last variant is still
+  // dominant, it is applied anyway.
+  var MAX_REGENERATIONS = 3;
+  var DOMINANCE_RATIO = 0.5;
   var RARE_12_CHANCE = 0.3;
   var TILER_NODE_BUDGET = 40000;
   var DIGIT_NODE_BUDGET = 40000;
@@ -42,10 +49,13 @@
     return false;
   }
 
+  // A field of size N never uses the digit N itself: a 5x5 board excludes 5,
+  // a 7x7 board excludes 7, an 11x11 board excludes 11, and so on.
   function allowedAreas(size, extended) {
     var pool = extended ? VALUE_POOL : BASE_POOL;
     var out = [];
     for (var i = 0; i < pool.length; i++) {
+      if (pool[i] === size) continue;
       if (pool[i] > size * size) continue;
       if (hasLegalShape(pool[i], size)) out.push(pool[i]);
     }
@@ -277,22 +287,30 @@
     return digits.length === tiling.length;
   }
 
+  // True when a single digit value accounts for more than DOMINANCE_RATIO of
+  // all digits on the board (share by digit count, not by covered area).
+  function isDominant(digits) {
+    var counts = {};
+    var best = 0;
+    for (var i = 0; i < digits.length; i++) {
+      var v = digits[i].value;
+      counts[v] = (counts[v] || 0) + 1;
+      if (counts[v] > best) best = counts[v];
+    }
+    return best > digits.length * DOMINANCE_RATIO;
+  }
+
   function Generator() {
     this.cache = new Map();
   }
 
-  // An optional seed (the player's totem) is woven into the seed string, so the
-  // same totem always replays the same levels and another totem does not.
-  // Without a seed the string is exactly the pre-totem one.
-  Generator.prototype.generate = function (size, level, seed) {
-    var tag = (seed === null || seed === undefined ? 'shikaku::' : 'shikaku::' + seed + '::') + size + '::' + level;
-    var key = tag;
-    if (this.cache.has(key)) return this.cache.get(key);
-
+  // One full pass over MAX_ATTEMPTS attempts for the given seed tag.
+  // Returns the puzzle of the first fully valid attempt, or null.
+  Generator.prototype.attemptOnce = function (size, level, tag) {
     var base = new SK.Rng(tag);
     var roll = base.child('ext');
     var extended = roll.float() < RARE_12_CHANCE;
-    var maxAttempts = 80;
+    var maxAttempts = MAX_ATTEMPTS;
     for (var attempt = 0; attempt < maxAttempts; attempt++) {
       var rng = base.child('a' + attempt);
       var gen = new TilingGenerator(size, rng, extended);
@@ -306,12 +324,39 @@
 
       if (verifyConstructedSolution(size, tiling, digits)) {
         var solution = tiling.map(function (r) { return { x: r.x, y: r.y, w: r.w, h: r.h }; });
-        var puzzle = { size: size, level: level, seed: tag + '::a' + attempt, digits: digits, solution: solution };
-        this.cache.set(key, puzzle);
-        return puzzle;
+        return { size: size, level: level, seed: tag + '::a' + attempt, digits: digits, solution: solution };
       }
     }
-    throw new Error('Generation failed for ' + tag);
+    return null;
+  };
+
+  // An optional seed (the player's totem) is woven into the seed string, so the
+  // same totem always replays the same levels and another totem does not.
+  // Without a seed the string is exactly the pre-totem one.
+  // When the produced field is dominant (see isDominant), the whole attempt
+  // loop reruns with seed+1 per regeneration, up to MAX_REGENERATIONS times;
+  // without a numeric seed the regeneration is marked with an '::rN' suffix in
+  // the tag instead. After the last regeneration the field is applied even if
+  // it is still dominant.
+  Generator.prototype.generate = function (size, level, seed) {
+    var hasSeed = !(seed === null || seed === undefined);
+    var tag = (hasSeed ? 'shikaku::' + seed + '::' : 'shikaku::') + size + '::' + level;
+    var key = tag;
+    if (this.cache.has(key)) return this.cache.get(key);
+
+    var last = null;
+    for (var regen = 0; regen <= MAX_REGENERATIONS; regen++) {
+      var regenTag = hasSeed
+        ? 'shikaku::' + (seed + regen) + '::' + size + '::' + level
+        : tag + (regen ? '::r' + regen : '');
+      var puzzle = this.attemptOnce(size, level, regenTag);
+      if (!puzzle) continue;
+      last = puzzle;
+      if (!isDominant(puzzle.digits)) break;
+    }
+    if (!last) throw new Error('Generation failed for ' + tag);
+    this.cache.set(key, last);
+    return last;
   };
 
   SK.Generator = Generator;
@@ -319,4 +364,5 @@
   SK.nonCornerCells = nonCornerCells;
   SK.checkAdjacentDigits = checkAdjacentDigits;
   SK.MAX_DOMINOES = MAX_DOMINOES;
+  SK.MAX_REGENERATIONS = MAX_REGENERATIONS;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
