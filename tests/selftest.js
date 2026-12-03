@@ -9,7 +9,7 @@ require('../js/game.js');
 var SK = globalThis.SK;
 var SIZES = [5, 6, 7, 8, 9, 10, 11];
 var VALUE_POOL = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-var RARE_AREAS = [2, 10, 11, 12];
+var RARE_AREAS = [10, 11, 12]; // 2 moved into the base pool
 var TOTEMS = SK.TOTEMS;
 
 var levelsPerSize = parseInt(process.env.LEVELS || '15', 10);
@@ -20,6 +20,8 @@ var total = 0;
 var hist = {};
 var levelsWithTwo = 0;
 var maxTwos = 0;
+var regeneratedLevels = 0;
+var stillDominantLevels = 0;
 
 function assert(cond, msg) {
   if (!cond) { console.error('  FAIL:', msg); fail++; return false; }
@@ -91,6 +93,27 @@ function countValue(digits, value) {
   return n;
 }
 
+// Largest share of one digit value among all digits on the board.
+function dominantShare(digits) {
+  var counts = {}, best = 0;
+  for (var i = 0; i < digits.length; i++) {
+    var v = digits[i].value;
+    counts[v] = (counts[v] || 0) + 1;
+    if (counts[v] > best) best = counts[v];
+  }
+  return best / digits.length;
+}
+
+// Number of regenerations baked into a seeded puzzle seed string:
+// 'shikaku::<seed + regen>::<size>::<level>::<attempt>'. Returns -1 on a
+// format mismatch.
+function regenOf(seedString, baseSeed, size, level) {
+  var m = /^shikaku::(\d+)::(\d+)::(\d+)::a\d+$/.exec(seedString);
+  if (!m) return -1;
+  if (Number(m[2]) !== size || Number(m[3]) !== level) return -1;
+  return Number(m[1]) - baseSeed;
+}
+
 console.log('Shikaku self-test (levels/size=' + levelsPerSize + ')');
 
 var t0 = Date.now();
@@ -104,7 +127,9 @@ for (var si = 0; si < SIZES.length; si++) {
     assert(RARE_AREAS.indexOf(areas[a]) === -1, 'size ' + size + ' base set contains rare-only area ' + areas[a]);
     assert(extAreas.indexOf(areas[a]) !== -1, 'size ' + size + ' base area ' + areas[a] + ' missing from extended set');
   }
-  assert(extAreas.indexOf(2) !== -1, 'size ' + size + ' extended set lacks area 2');
+  assert(areas.indexOf(2) !== -1, 'size ' + size + ' base set lacks area 2');
+  assert(areas.indexOf(size) === -1, 'size ' + size + ' base set contains its own size value');
+  assert(extAreas.indexOf(size) === -1, 'size ' + size + ' extended set contains its own size value');
   console.log('\n== Size ' + size + 'x' + size + ' | base areas: ' + areas.join(',') + ' | extended: ' + extAreas.join(',') + ' ==');
 
   var gen = new SK.Generator();
@@ -125,6 +150,7 @@ for (var si = 0; si < SIZES.length; si++) {
     for (var d = 0; d < puzzle.digits.length; d++) {
       var digit = puzzle.digits[d];
       if (VALUE_POOL.indexOf(digit.value) === -1) { console.error('  FAIL bad value', digit.value); fail++; ok = false; }
+      if (digit.value === size) { console.error('  FAIL digit equals board size', digit); fail++; ok = false; }
       if (digit.value > size * size) { console.error('  FAIL value too big', digit.value); fail++; ok = false; }
       if (digit.x < 0 || digit.y < 0 || digit.x >= size || digit.y >= size) { console.error('  FAIL oob digit', digit); fail++; ok = false; }
     }
@@ -161,8 +187,18 @@ for (var si = 0; si < SIZES.length; si++) {
     if (JSON.stringify(again.digits) !== JSON.stringify(puzzle.digits)) {
       console.error('  FAIL non-deterministic size', size, 'lvl', lvl); fail++; ok = false;
     }
-    if (puzzle.seed.indexOf('shikaku::' + totem.seed + '::' + size + '::' + lvl + '::a') !== 0) {
+    var regen = regenOf(puzzle.seed, totem.seed, size, lvl);
+    if (regen < 0) {
       console.error('  FAIL seed string', puzzle.seed, 'size', size, 'lvl', lvl); fail++; ok = false;
+    } else {
+      assert(regen <= SK.MAX_REGENERATIONS, 'size ' + size + ' lvl ' + lvl + ' regeneration out of range: ' + puzzle.seed);
+      if (regen > 0) regeneratedLevels++;
+    }
+    var share = dominantShare(puzzle.digits);
+    if (share > 0.5) {
+      stillDominantLevels++;
+      assert(regen === SK.MAX_REGENERATIONS, 'size ' + size + ' lvl ' + lvl +
+        ' dominant field kept without exhausting regens (share ' + share.toFixed(2) + ', regen=' + regen + ')');
     }
 
     var el = Date.now() - lt0;
@@ -210,7 +246,7 @@ assert(distinctSeeds >= 3, 'totem seeds give too few different levels: ' + disti
 console.log('  distinct levels across totem seeds: ' + distinctSeeds + '/' + TOTEMS.length);
 
 var seedless = new SK.Generator().generate(7, 4);
-assert(seedless.seed.indexOf('shikaku::7::4::a') === 0,
+assert(seedless.seed.indexOf('shikaku::7::4::') === 0,
   'seedless generation lost its pre-totem seed string: ' + seedless.seed);
 
 // Storage rules for the totem, on a stand-in localStorage since Node has none.
@@ -261,7 +297,7 @@ assert(game.setTotem('dice') !== null, 'the game refused the dice totem');
 assert(totemEvents === 1, 'totem:chosen fired ' + totemEvents + ' times');
 assert(!game.needsTotem(), 'the game still asks for a totem after one was chosen');
 var picked = game.startCurrentLevel();
-assert(picked && picked.seed.indexOf('shikaku::42::' + game.size + '::') === 0,
+assert(picked && /^shikaku::4[2-5]::\d+::\d+::a/.test(picked.seed),
   'the chosen totem seed never reached the generator: ' + (picked && picked.seed));
 console.log('  ' + game.getTotem().emoji + ' seed=' + game.getTotem().seed + ' level key=' + picked.seed);
 game.resetProgress();
@@ -278,6 +314,9 @@ console.log('\nvalue histogram: ' + histLine);
 console.log('levels with a 2: ' + levelsWithTwo + '/' + total + ' (' +
   Math.round(levelsWithTwo / total * 100) + '%), max twos on one level: ' + maxTwos +
   ' (cap ' + SK.MAX_DOMINOES + ')');
+console.log('regenerated levels: ' + regeneratedLevels + '/' + total +
+  ', still dominant after regens: ' + stillDominantLevels + '/' + total +
+  ' (cap ' + SK.MAX_REGENERATIONS + ')');
 if (total >= 30) {
   assert(levelsWithTwo > 0, 'no level produced a 2, the rare pool is unreachable');
   assert(hist[10] || hist[11] || hist[12], 'no extended large value produced');
